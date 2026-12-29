@@ -32,14 +32,13 @@ function returnSwitch(i) {
             //console.log(`O navio ${i.nomeNavio} está com prático marcado para ${i.dataHora}hs, realizará uma ${i.manobra} de ${i.de}.`)
             break
     }
-    document.querySelector('#navio').value = ''
 }
 
 
 
-function vessel(shipName) {
-    var vesselName = document.querySelector('#navio').value
-    if (vesselName !== "") {
+function vessel() {
+    const shipName = input.value
+    if (shipName !== "") {
         let divRes = document.querySelector('#res')
         divRes.innerHTML = '<div class="spinner-border text-danger" role="status"><span class="sr-only">Searching...</span></div>'
         let divTotal = document.getElementsByClassName('resultado').length
@@ -49,13 +48,15 @@ function vessel(shipName) {
                 el.remove()
             }
         }
-        shipName = document.querySelector('#navio').value
-        ship = shipName.toUpperCase().trim()
-        let url = 'http://localhost:3000/json'
+        const ship = shipName.toUpperCase().trim()
         let buscaIndex
-        fetch(url).then((res) => res.json())
+        fetch('/json').then((res) => res.json())
             .then(json => {
                 divRes.innerHTML = ''
+                if (input.value === shipName) {
+                    input.value = ''
+                    input.dispatchEvent(new Event('input'))
+                }
                 buscaIndex = json
                 function retornaTrueOrFalse() {
                     if (buscaIndex.findIndex(i => i.nomeNavio === ship) < 0) {
@@ -81,7 +82,6 @@ function vessel(shipName) {
                         })
                     }
                 } else {
-                    document.querySelector('#navio').value = ''
                     let divPai = document.querySelector('#res')
                     let divFilho = document.createElement('div')
                     let divNeto = document.createElement('p')
@@ -103,63 +103,54 @@ function vessel(shipName) {
 
 }
 
-let url = 'http://localhost:3000/json'
-let arrFull
-const nameVesselArray = fetch(url).then((res) => res.json())
-    .then(json => {
-        arrFull = json.map(e => {
-            return { "nomeNavio": e.nomeNavio }
-        })
-        let arrFiltered = new Set()
-        const newArrFull = arrFull.filter(i => {
-            const isPresentInSet = arrFiltered.has(i.nomeNavio)
-            arrFiltered.add(i.nomeNavio)
-            return !isPresentInSet
-        })
+const input = document.getElementById('navio')
 
-        return newArrFull.sort((a, b) => a.nomeNavio < b.nomeNavio ? -1 : 1) //Ordem alfabética
-
-    }).catch(err => console.log(err))
-
-function firedSearch() {
-    vessel()
-    str = ''
-}
-
-let input1 = document.getElementById('navio')
-
-function getArray(string){
-    Promise.all([nameVesselArray]).then(res => {
-        let arrTypedChar = res[0].filter(i => i.nomeNavio.indexOf(string.toUpperCase()) == 0) //Novo array apenas com letra iniciada
-        let arrUnTypedChar = res[0].filter(i => i.nomeNavio.indexOf(string.toUpperCase())) //Array completo ordenado com nomes com letra digitada na frente
-        arrUnTypedChar.forEach(i => arrTypedChar.push(i))
-        //console.log(res[0])
-        $('#navio').autocomplete({
-            source: arrTypedChar,
-            highlightClass: 'text-danger',
-            label: "nomeNavio",
-            treshold: 1,
-            onSelectItem: firedSearch,
-            maximumItems: 0
-        });
-    })
-}
-
-let patternReg = /Key[a-zA-Z]/
-let str = ''
-
-input1.addEventListener('keydown', (e) => {
-    if (e.code.match(patternReg)) {
-        str += e.code.slice(-1)
-        getArray(str)
-        //console.log(str)
-    }
-    if (e.key == 'Backspace') {
-        str = str.slice(0, -1)
-        //console.log(str)
-    }
-    if(e.key == 'Enter'){
+input.addEventListener('keydown', (e) => {
+    if (e.key === 'Enter' && !e.isComposing) {
         vessel()
-        str = ''
     }
 })
+
+fetch('/json').then((res) => res.json())
+    .then(json => {
+        const names = [...new Set(json.map(i => i.nomeNavio))].sort()
+        const suggestions = []
+        const field = $('#navio')
+        field.autocomplete({
+            source: suggestions,
+            highlightClass: 'text-danger',
+            label: 'nomeNavio',
+            treshold: 1,
+            onSelectItem: vessel,
+            maximumItems: 0
+        })
+
+        function updateSuggestions() {
+            const query = input.value.toUpperCase()
+            const otherMatches = []
+            suggestions.length = 0
+            if (query) {
+                for (const nomeNavio of names) {
+                    const position = nomeNavio.toUpperCase().indexOf(query)
+                    if (position === 0) {
+                        suggestions.push({ nomeNavio })
+                    } else if (position > 0) {
+                        otherMatches.push({ nomeNavio })
+                    }
+                }
+                suggestions.push(...otherMatches)
+            }
+
+            // O plugin abre a lista no keyup, que pode faltar em teclados virtuais.
+            if (suggestions.length) {
+                field.triggerHandler('keyup')
+            } else {
+                field.dropdown('hide')
+            }
+        }
+
+        input.addEventListener('input', updateSuggestions)
+        if (input.value && document.activeElement === input) {
+            updateSuggestions()
+        }
+    }).catch(err => console.log(err))
